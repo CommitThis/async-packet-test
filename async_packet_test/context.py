@@ -7,6 +7,7 @@ from threading import Lock, Event, Thread
 from scapy.all import AsyncSniffer
 
 import pytest
+import time
 
 
 class TestContext:
@@ -45,6 +46,8 @@ class TestContext:
                 (default is 0).
             session: A flow decoder, see scapy documentation
             filter (str): BPF filter (default is None)
+            timeout: Seconds to wait for the sniffer to finish before
+                stopping it. None waits until it finishes by itself.
             lfilter: Function to apply against packet to determine a
                 match. (default is None)
     
@@ -59,6 +62,7 @@ class TestContext:
             nonlocal ready_event
             ready_event.set()
 
+        # Scapy 2.8 rejects `timeout` here, so it is applied in join() below
         sniffer = AsyncSniffer(iface=iface, 
             session=session,
             count=count,
@@ -66,7 +70,6 @@ class TestContext:
             monitor=True,
             filter=filter,
             lfilter=lfilter,
-            timeout=timeout,
             started_callback=notify_started)
 
         sniffer.start()
@@ -78,7 +81,12 @@ class TestContext:
             returns result which will be available through the future
             returned by the thread executor. '''
             nonlocal sniffer
-            sniffer.join()
+            sniffer.join(timeout=timeout)
+            # join(timeout=...) only waits, it doesn't end the capture, so
+            # stop the sniffer ourselves if it is still running. stop()
+            # raises if the sniffer has already finished, hence the check.
+            if sniffer.running:
+                sniffer.stop()
 
 
         ''' Wait until sniffer has actually started '''
@@ -200,10 +208,10 @@ class TestContext:
             ready_event.set()
 
 
+        # Scapy 2.8 rejects `timeout` here, so it is applied in join() below
         sniffer = AsyncSniffer(iface=iface, 
             count=count,
             stop_filter=stop_condition,
-            timeout=timeout,
             store=False,
             prn=on_packet,
             started_callback=notify_started)
@@ -216,6 +224,12 @@ class TestContext:
         if not ready_event.wait(timeout=5):
             raise Exception(f'Sniffer did not start on interface {iface}!')
 
+        # The timeout is counted from when the sniffer started, not from when
+        # the executor gets round to running join(), which is later if all of
+        # its workers are busy.
+        now  = time.monotonic()
+        stop_time = now + timeout
+
 
         def join():
             ''' Start task to join sniffer, this will return as soon as the
@@ -224,7 +238,15 @@ class TestContext:
             returned by the thread executor. '''
             nonlocal sniffer, timed_out, predicate, error
 
-            sniffer.join()
+            now = time.monotonic()
+            max_timeout = max(0, stop_time - now)
+            sniffer.join(timeout=max_timeout)
+            # join(timeout=...) only waits, it doesn't end the capture, so
+            # stop the sniffer ourselves if it is still running. stop()
+            # raises if the sniffer has already finished, hence the check.
+            if sniffer.running:
+                sniffer.stop()
+
             if error != None:
                 raise error
             result = predicate.on_finish(timed_out)

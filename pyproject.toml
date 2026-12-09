@@ -16,14 +16,13 @@ documentation = "https://committhis.github.io/async-packet-test/"
 homepage = "https://committhis.github.io/async-packet-test/"
 
 [tool.poetry.dependencies]
-python = "^3.6"
-scapy = "^2.4"
+python = "^3.8"
+scapy = "^2.8"
+pytest = "^8.0"
 
-[tool.poetry.dev-dependencies]
-pytest = "^4.6"
-pytest-cov = "^3.0.0"
+[tool.poetry.group.dev.dependencies]
+pytest-cov = "^5.0"
 
 [build-system]
 requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
-
