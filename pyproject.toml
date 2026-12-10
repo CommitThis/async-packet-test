@@ -1,6 +1,6 @@
 [project]
 name = "async-packet-test"
-version = "1.0.0"
+version = "1.1.0"
 description = "Human readable tests for future expected packets."
 readme = "README.md"
 license = "GPL-2.0-only"
